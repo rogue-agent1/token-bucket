@@ -1,29 +1,39 @@
 #!/usr/bin/env python3
-"""Token bucket rate limiter."""
-import sys,time
+"""Token bucket — rate limiter."""
+import time, sys
+
 class TokenBucket:
-    def __init__(self,rate,capacity):
-        self.rate=rate;self.capacity=capacity;self.tokens=capacity;self.last=time.monotonic()
+    def __init__(self, rate, capacity):
+        self.rate = rate
+        self.capacity = capacity
+        self.tokens = capacity
+        self.last = time.monotonic()
     def _refill(self):
-        now=time.monotonic();elapsed=now-self.last
-        self.tokens=min(self.capacity,self.tokens+elapsed*self.rate)
-        self.last=now
-    def allow(self,tokens=1):
+        now = time.monotonic()
+        self.tokens = min(self.capacity, self.tokens + self.rate * (now - self.last))
+        self.last = now
+    def acquire(self, n=1):
         self._refill()
-        if self.tokens>=tokens: self.tokens-=tokens;return True
+        if self.tokens >= n:
+            self.tokens -= n
+            return True
         return False
-    def wait(self,tokens=1):
-        while not self.allow(tokens): time.sleep(0.01)
-def main():
-    tb=TokenBucket(rate=5,capacity=10)  # 5 tokens/sec, burst of 10
-    print("Token bucket: rate=5/sec, capacity=10")
-    # Burst
-    burst=0
-    while tb.allow(): burst+=1
-    print(f"Burst: {burst} requests (capacity={tb.capacity})")
-    # Steady state
-    time.sleep(0.5)  # refill ~2.5 tokens
-    steady=0
-    while tb.allow(): steady+=1
-    print(f"After 0.5s: {steady} more requests")
-if __name__=="__main__": main()
+    def wait(self, n=1):
+        while not self.acquire(n):
+            time.sleep(0.01)
+
+if __name__ == "__main__":
+    rate = float(sys.argv[1]) if len(sys.argv) > 1 else 10
+    tb = TokenBucket(rate, rate)
+    allowed = denied = 0
+    start = time.monotonic()
+    for i in range(50):
+        if tb.acquire():
+            allowed += 1
+        else:
+            denied += 1
+        time.sleep(0.05)
+    elapsed = time.monotonic() - start
+    print(f"Token bucket (rate={rate}/s, burst={rate})")
+    print(f"  50 requests in {elapsed:.2f}s: {allowed} allowed, {denied} denied")
+    print(f"  Effective rate: {allowed/elapsed:.1f}/s")
